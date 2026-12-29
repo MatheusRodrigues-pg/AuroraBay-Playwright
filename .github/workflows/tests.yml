@@ -101,6 +101,20 @@ jobs:
       - name: Instalar dependências do sistema (browser veio do cache)
         if: steps.pw-cache.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
+      - name: Adicionar nota de bugs conhecidos no resumo do CI
+        run: |
+          cat << 'EOF' >> "$GITHUB_STEP_SUMMARY"
+          > [!NOTE]
+          > **Falhas propositais para demonstração de bugs reais capturados na aplicação**
+          >
+          > Os 2 cenários abaixo permanecem falhando intencionalmente para evidenciar defeitos conhecidos entre a regra de negócio e a implementação atual:
+
+          | Bug | Cenário | Regra esperada vs. comportamento atual |
+          |---|---|---|
+          | **BUG-01** | `Pagamento simulado de reserva > Calcular corretamente o valor parcelado com acréscimo de 10% — cartão em 11x` | `RN-PAY-08`: deveria registrar R$ 1.100,00 (+10%), mas o backend subtrai R$ 100,00 e persiste R$ 1.000,00. |
+          | **BUG-02** | `Consulta de detalhes e disponibilidade do quarto > Aceitar quantidade de hóspedes no limite da capacidade anunciada da Suíte Romântica com Hidromassagem` | `RN-DISP-04`: quarto anunciado para 2 hóspedes, mas a validação rejeita 2 ou mais hóspedes e desabilita a reserva. |
+
+          EOF
       - name: Rodar a regressão (o reporter do GitHub escreve o resumo na página do job)
         run: npx playwright test
       - name: Publicar relatório, JUnit, traces e screenshots (sempre, mesmo com falha)
