@@ -1,6 +1,6 @@
-# Aurora Bay Hotel & Spa — Suíte de Testes E2E com Playwright
+# Aurora Bay Hotel & Spa — Suíte de Testes E2E e API com Playwright
 
-Repositório de automação de testes **End-to-End (E2E)** e **Testes Contínuos (CI/CT)** para a aplicação web **Aurora Bay Hotel & Spa**, estruturado com foco em legibilidade, isolamento de dados em execução paralela, rastreabilidade de requisitos e boas práticas de engenharia de qualidade.
+Repositório de automação de testes **End-to-End (E2E)**, **API REST** e **Testes Contínuos (CI/CT)** para a aplicação **Aurora Bay Hotel & Spa**, estruturado com foco em legibilidade, isolamento de dados em execução paralela, rastreabilidade de requisitos e boas práticas de engenharia de qualidade.
 
 ---
 
@@ -10,15 +10,16 @@ O **Aurora Bay Hotel & Spa** é uma plataforma web de reservas hoteleiras (Next.
 
 - **Área Pública (Hóspedes):** página inicial com busca rápida por período e hóspedes, catálogo com filtros combinados e busca sem acentos, detalhes do quarto com cálculo automático e verificação de disponibilidade em tempo real, formulário de reserva com validações de CPF/telefone/datas, pagamento simulado (Cartão de Crédito com regra de parcelamento +10% e PIX), emissão de comprovante/recibo e consulta pública por código único (`AUR-XXXXXX`).
 - **Área Administrativa (Equipe do Hotel):** autenticação com controle de acesso baseado em perfis (**Administrador** e **Recepcionista**) e bloqueio de usuários inativos, dashboard com indicadores operacionais (reservas, receita simulada e ocupação), gerenciamento de quartos, gerenciamento de comodidades e gestão de reservas seguindo máquina de estados auditável (`pending`, `confirmed`, `cancelled`, `completed`).
+- **API REST (`/api/*`):** validação direta de contratos HTTP (envelopes `{ success, data, meta }` / `{ success: false, error }`, status semânticos e `204 No Content`), autenticação stateless via `Authorization: Bearer <token>`, controle de acesso RBAC, bypass de validações de front-end e endpoints sem interface gráfica (`/api/health`, `/api/test/reset`, CRUD de `/api/customers`, listagem/detalhe de `/api/payments`, `/api/payments/test-cards`, `PUT /api/reservations/:id` e `/api/reservations/:id/history`).
 
 ### Defeitos reais capturados pela suíte
 
 A aplicação possui **2 defeitos conhecidos propositais** entre a regra de negócio especificada e a implementação atual. Os cenários correspondentes são mantidos **falhando legitimamente** na suíte e destacados no resumo do CI para demonstrar a detecção real de bugs:
 
-| Bug | Regra de Negócio | Cenário que captura a falha | Comportamento observado |
+| Bug | Regra de Negócio | Cenários que capturam a falha (E2E e API) | Comportamento observado |
 |---|---|---|---|
-| **BUG-01** | `RN-PAY-08` (Parcelamento +10%) | `Pagamento simulado de reserva > Calcular corretamente o valor parcelado com acréscimo de 10% — cartão em 11x` | A interface exibe R$ 1.100,00 (+10% sobre R$ 1.000,00), mas o backend subtrai R$ 100,00 e persiste R$ 1.000,00 no banco. |
-| **BUG-02** | `RN-DISP-04` (Capacidade do quarto) | `Consulta de detalhes e disponibilidade do quarto > Aceitar quantidade de hóspedes no limite da capacidade anunciada da Suíte Romântica com Hidromassagem` | O quarto é anunciado com capacidade para 2 hóspedes, mas a validação rejeita 2 hóspedes e mantém o botão de reserva desabilitado. |
+| **BUG-01** | `RN-PAY-08` (Parcelamento +10%) | E2E: `pagamento-simulado.spec.ts` (`cartão em 11x`)<br>API: `api/pagamentos.spec.ts` (`11x (+10% — detecta BUG-01)`) | A interface exibe R$ 1.100,00 (+10% sobre R$ 1.000,00), mas o backend subtrai R$ 100,00 e retorna/persiste R$ 1.000,00. |
+| **BUG-02** | `RN-DISP-04` (Capacidade do quarto) | E2E: `detalhes-do-quarto.spec.ts` (`Suíte Romântica com Hidromassagem`)<br>API: `api/quartos.spec.ts` (disponibilidade) e `api/reservas.spec.ts` (criação) | O quarto é anunciado com capacidade para 2 hóspedes, mas a validação rejeita 2 hóspedes (desabilitando a reserva na UI e retornando indisponível/`422` na API). |
 
 ---
 
@@ -32,6 +33,8 @@ Toda a suíte nasce a partir de especificações em **Gherkin declarativo** (no 
   - Página Inicial, Catálogo de Quartos, Detalhes do Quarto, Criação de Reserva, Pagamento Simulado, Confirmação e Recibo, Consulta Pública de Reserva
 - **Especificações da Área Administrativa (5 funcionalidades):** [docs/admin/README.md](docs/admin/README.md)
   - Autenticação, Dashboard Administrativo, Gerenciamento de Quartos, Gerenciamento de Comodidades, Gerenciamento de Reservas
+- **Especificação Exclusiva de API REST (8 módulos):** [docs/cenarios-api.md](docs/cenarios-api.md)
+  - Saúde e Utilitários, Autenticação JWT/RBAC, Clientes, Quartos e Disponibilidade, Comodidades, Reservas, Pagamentos Simulados e Dashboard Administrativo
 
 ---
 
@@ -45,7 +48,8 @@ Toda a suíte nasce a partir de especificações em **Gherkin declarativo** (no 
 - **Concorrência e Fluxos de Exceção:** disputa entre duas reservas pendentes pelo mesmo quarto/período, bloqueio de exclusão de quartos com reservas vinculadas e estados vazios.
 
 ### Padrões de Engenharia da Suíte
-- **Fixture Unificada (`{ app }`):** toda a camada de suporte (`page`, 12 Page Objects e helper de banco `db`) é centralizada em [playwright/support/index.ts](playwright/support/index.ts). Cada spec recebe apenas `{ app }` e não declara funções auxiliares internas, mantendo os testes diretos e fáceis de ler.
+- **Fixture Unificada (`{ app }`):** toda a camada de suporte E2E (`page`, 12 Page Objects e helper de banco `db`) é centralizada em [playwright/support/index.ts](playwright/support/index.ts). Cada spec recebe apenas `{ app }` e não declara funções auxiliares internas, mantendo os testes diretos e fáceis de ler.
+- **Testes de API REST leves e sem navegador:** os specs em `playwright/e2e/api/` usam diretamente o `request` nativo do Playwright e o helper enxuto [playwright/support/api.ts](playwright/support/api.ts) (`login`, `bearer` e fixture `db`), executando em segundos sem abrir browser e mantendo código simples e legível. O teste destrutivo `POST /api/test/reset` fica protegido por `RUN_RESET_TEST=true` para não interferir na execução paralela.
 - **Page Object Model (POM):** locators priorizam acessibilidade (`getByRole`, `getByLabel`) e `data-qa-id`, sem URLs absolutas e sem `waitForTimeout`.
 - **Massa isolada no Banco de Dados (Kysely):** cada teste cria seus próprios registros (quartos, comodidades, clientes, reservas e pagamentos) diretamente no PostgreSQL com identificadores únicos via [playwright/support/db.ts](playwright/support/db.ts) e realiza a limpeza explícita em `try / finally`, garantindo **execução paralela segura** sem interferência entre workers.
 
@@ -86,7 +90,7 @@ O workflow [.github/workflows/tests.yml](.github/workflows/tests.yml) executa 3 
 |---|---|---|
 | `validate` | `push` (`main`) e `pull_request` | Instala dependências (`yarn install --frozen-lockfile`) e executa `npx playwright test --list` para validar imports e configuração sem abrir navegador nem consumir segredos. |
 | `check-env` | `workflow_dispatch` (manual no GitHub) | Verifica variáveis/segredos obrigatórios, valida uso do pooler do Supabase e confirma que `BASE_URL` está acessível via `curl`. |
-| `regression` | `workflow_dispatch` (manual no GitHub) | Restaura cache do Yarn e dos browsers do Playwright, escreve a nota de bugs conhecidos no *Job Summary*, executa os 65 testes e publica `reports/html`, `reports/junit.xml` e `test-results/` (`if: always()`, retenção de 30 dias). |
+| `regression` | `workflow_dispatch` (manual no GitHub) | Restaura cache do Yarn e dos browsers do Playwright, escreve a nota de bugs conhecidos no *Job Summary*, executa os 128 testes (65 E2E + 63 API) e publica `reports/html`, `reports/junit.xml` e `test-results/` (`if: always()`, retenção de 30 dias). |
 
 As evidências de falha são coletadas com `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'` e `video: 'off'`.
 
@@ -101,16 +105,19 @@ AuroraBay-Playwright/
 ├── docs/
 │   ├── README.md                # Índice geral da documentação
 │   ├── arquitetura.md           # Decisões técnicas e convenções da suíte
+│   ├── cenarios-api.md          # Especificação Gherkin exclusiva de API REST (8 módulos)
 │   ├── public/                  # Especificações Gherkin da Área Pública (7 arquivos)
 │   └── admin/                   # Especificações Gherkin da Área Administrativa (5 arquivos)
 ├── output/                      # Saída local de execuções exploratórias (ignorado no Git)
 ├── playwright/
 │   ├── e2e/
 │   │   ├── public/              # 7 specs E2E da Área Pública
-│   │   └── admin/               # 5 specs E2E da Área Administrativa
+│   │   ├── admin/               # 5 specs E2E da Área Administrativa
+│   │   └── api/                 # 8 specs de API REST (63 testes)
 │   └── support/
 │       ├── pages/               # 12 Page Objects (Área Pública + Área Admin)
-│       ├── index.ts             # Fixture unificada { app }
+│       ├── index.ts             # Fixture unificada { app } para E2E
+│       ├── api.ts               # Helper leve (login, bearer e fixture db) para API
 │       ├── db.ts                # Helper de banco de dados tipado com Kysely
 │       ├── helpers.ts           # Helpers de datas (fuso do hotel) e IDs únicos
 │       └── types.ts             # Tipos compartilhados do domínio
@@ -148,14 +155,21 @@ Consulte [.env.example](.env.example) para a lista completa de variáveis.
 ### 3. Executar os testes
 
 ```bash
-# Validar descoberta dos testes (65 testes em 12 arquivos)
+# Validar descoberta dos testes (128 testes em 20 arquivos: 65 E2E + 63 API)
 yarn test:list
 
-# Executar toda a suíte
+# Executar toda a suíte (E2E + API)
 yarn test
+
+# Executar apenas os testes de API REST (sem abrir navegador)
+npx playwright test playwright/e2e/api
 
 # Executar apenas um módulo ou arquivo específico
 npx playwright test playwright/e2e/public/catalogo-de-quartos.spec.ts
+npx playwright test playwright/e2e/api/pagamentos.spec.ts
+
+# Executar isoladamente o cenário destrutivo de reset de massa (POST /api/test/reset)
+RUN_RESET_TEST=true npx playwright test playwright/e2e/api/saude-e-utilitarios.spec.ts
 
 # Abrir modo interativo (UI Mode)
 yarn test:ui
