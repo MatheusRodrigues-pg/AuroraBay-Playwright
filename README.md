@@ -85,8 +85,8 @@ O workflow [.github/workflows/tests.yml](.github/workflows/tests.yml) executa 3 
 | Job | Gatilho | Responsabilidade |
 |---|---|---|
 | `validate` | `push` (`main`) e `pull_request` | Instala dependências (`yarn install --frozen-lockfile`) e executa `npx playwright test --list` para validar imports e configuração sem abrir navegador nem consumir segredos. |
-| `check-env` | `schedule` (diário às 07:00 BRT) e `workflow_dispatch` | Verifica variáveis/segredos obrigatórios, valida uso do pooler do Supabase e confirma que `BASE_URL` está acessível via `curl`. |
-| `regression` | `schedule` e `workflow_dispatch` | Restaura cache do Yarn e dos browsers do Playwright, escreve a nota de bugs conhecidos no *Job Summary*, executa os 65 testes e publica `reports/html`, `reports/junit.xml` e `test-results/` (`if: always()`, retenção de 30 dias). |
+| `check-env` | `workflow_dispatch` (manual no GitHub) | Verifica variáveis/segredos obrigatórios, valida uso do pooler do Supabase e confirma que `BASE_URL` está acessível via `curl`. |
+| `regression` | `workflow_dispatch` (manual no GitHub) | Restaura cache do Yarn e dos browsers do Playwright, escreve a nota de bugs conhecidos no *Job Summary*, executa os 65 testes e publica `reports/html`, `reports/junit.xml` e `test-results/` (`if: always()`, retenção de 30 dias). |
 
 As evidências de falha são coletadas com `trace: 'retain-on-failure'`, `screenshot: 'only-on-failure'` e `video: 'off'`.
 
